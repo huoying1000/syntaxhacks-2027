@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; frame-src blob:; base-uri 'none'; form-action 'none'">
+  <title>Cutline · Can we still take questions?</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{color-scheme:light;--ink:#181c2a;--muted:#565d6b;--paper:#faf8f1;--lime:#d3fa83;--orange:#ff986f;--rule:#cdcfc9}
+    body{margin:0;color:var(--ink);background:var(--paper);font:clamp(16px,1.4vw,21px)/1.5 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+    .wrap{width:min(1120px,90%);margin:auto}
+    header,footer,.bar,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    header{padding:20px 0;border-bottom:1px solid var(--ink);font-size:15px}
+    .brand{font-size:26px;letter-spacing:-1.4px;font-weight:750;display:flex;align-items:center;gap:6px}
+    .brand:before{content:"";width:10px;height:21px;transform:skew(-20deg);background:#fc8357;box-shadow:13px 0 var(--ink);margin:0 16px 0 4px}
+    a{color:inherit;text-underline-offset:4px}
+    a:hover{color:#9c3610}
+    a:focus-visible,summary:focus-visible{outline:3px solid #6675e0;outline-offset:4px}
+    .lead{display:grid;grid-template-columns:1.3fr 1fr;gap:6%;align-items:center;padding:clamp(32px,5.6vw,86px) 0}
+    h1,h2,p{margin:0}
+    h1,h2{letter-spacing:-.055em;line-height:1.02}
+    h1{font-size:clamp(46px,6.5vw,91px);max-width:12ch;margin:14px 0 23px}
+    h2{font-size:clamp(32px,4vw,55px);max-width:19ch}
+    p{max-width:62ch}
+    .voice{font-family:Georgia,serif;font-style:italic;font-size:clamp(25px,2.3vw,34px);line-height:1.23}
+    .sub{color:var(--muted);font-size:.86em}
+    .strip{padding:clamp(22px,3vw,42px);border-radius:5px;background:var(--ink);color:white;box-shadow:8px 8px 0 var(--orange)}
+    .strip .bar{border-bottom:1px dashed #787b86;padding-bottom:18px;margin-bottom:24px;color:var(--lime);font-weight:600;font-size:.86em}
+    .wave{display:flex;gap:4px;align-items:center}
+    .wave i{width:3px;height:10px;background:currentColor;border-radius:2px}
+    .wave i:nth-child(2n){height:17px}.wave i:nth-child(3n){height:25px}
+    .times{display:flex;gap:20px;justify-content:space-between;margin-top:28px;border-top:1px solid #4f5261;padding-top:18px}
+    .times span{display:block;color:#c5cad7;font-size:.78em}
+    .times strong{font-size:clamp(26px,3vw,42px);letter-spacing:-.04em}
+    .late{color:var(--orange)}
+    .choice{border-top:1px solid var(--ink);padding:36px 0;display:grid;grid-template-columns:.8fr 1.2fr;gap:6%}
+    .choice p{margin:16px 0 0}
+    table{border-collapse:collapse;width:100%;font-size:.91em}
+    th,td{padding:10px 8px;text-align:right;border-bottom:1px solid var(--rule)}
+    th:first-child,td:first-child{text-align:left;padding-left:0}
+    th{font-weight:600;font-size:.85em}
+    td:nth-child(4),th:nth-child(4){background:#e8f5d6}
+    tr.focus td{font-weight:700;color:var(--ink);border-block:1px solid var(--ink)}
+    tfoot{font-weight:700}
+    details{margin:0 0 40px;padding:18px 0;border-block:1px solid var(--rule)}
+    summary{cursor:pointer;font-weight:650}
+    details p{margin:14px 0}
+    .call{background:var(--ink);color:#fff;padding:42px 0}
+    .call .voice{color:var(--lime);max-width:54ch}
+    .actions{justify-content:flex-start;margin:24px 0 16px}
+    .actions a{display:inline-block;padding:10px 18px;background:var(--lime);color:var(--ink);border:1px solid transparent;text-decoration:none;font-weight:650;font-size:16px;border-radius:7px}
+    .actions a+a{background:transparent;color:white;border-color:#7a8093}
+    .actions a:hover{border-color:var(--orange)}
+    .call .sub{color:#c5cad7;max-width:78ch}
+    iframe{display:block;width:100%;height:clamp(565px,54vw,680px);margin-top:28px;border:1px solid #53596e;border-radius:8px;background:#111420}
+    footer{padding:24px 0;font-size:16px}
+    @media(max-width:780px){
+      .lead,.choice{grid-template-columns:minmax(0,1fr);gap:28px}
+      .lead{padding-right:5px}
+      header{padding:12px 0} header .sub{display:none}
+      th,td{padding:9px 4px;font-size:13px}
+      iframe{height:760px}
+      .actions a{width:100%;text-align:center}
+    }
+  </style>
+  <script src="timing.js"></script>
+  <script src="midnight.js"></script>
+  <script src="crew.js"></script>
+  <script src="stage.js"></script>
+</head>
+<body>
+  <header class="wrap"><div class="brand">Cutline</div><span class="sub">Midnight screening · Fictional rehearsal</span><a href="index.html">Open the planner ↗</a></header>
+  <main>
+    <section class="lead wrap">
+      <div>
+        <b class="sub">23:52 &nbsp; / &nbsp; A call from projection</b>
+        <h1>Can we still take questions?</h1>
+        <p>The director promised the audience a ten-minute Q&amp;A. The film has to play in full. At 00:40, we have to hand back the room.</p>
+      </div>
+      <aside class="strip">
+        <div class="bar"><span>Projection to stage</span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+        <p class="voice">“We can roll at 00:02. That puts us ten minutes behind.”</p>
+        <div class="times"><div><span>Venue deadline</span><strong id="stop"></strong></div><div><span>Uncut finish</span><strong class="late" id="uncut"></strong></div></div>
+      </aside>
+    </section>
+    <section class="choice wrap">
+      <div>
+        <h2>Same finish. Four more minutes for questions.</h2>
+        <p>Split the cuts proportionally and the moderator gets six minutes. Choose <b>Priority first</b> and the Q&amp;A keeps all ten. The host and stage team take the biggest cuts.</p>
+        <p class="sub">Calculated from the demo running order. Durations in minutes. All finish times are after midnight.</p>
+      </div>
+      <table aria-label="Remaining cue durations by plan">
+        <thead><tr><th>Remaining cue</th><th>Original</th><th>Balanced</th><th>Priority first</th></tr></thead>
+        <tbody id="rows"></tbody><tfoot id="total"></tfoot>
+      </table>
+    </section>
+    <details class="wrap" id="conflict">
+      <summary>What if the host needs the full eight minutes too?</summary>
+      <p id="proof"></p>
+      <p>We need a later handback or a new agreement with the crew. The timer below still uses the original Priority first decision.</p>
+    </details>
+    <section class="call">
+      <div class="wrap">
+        <p class="voice">“Projection, roll at 00:02. Moderator, stand by for 00:17. You have until 00:27.”</p>
+        <div class="actions"><a id="clock" download="Midnight-stage.html">Save the offline stage screen</a><a id="crew" download="Midnight-crew.txt">Save the crew sheet</a></div>
+        <p class="sub">Try the actual screen below. Press Start cue, then Next cue to hand over to the moderator. Each download is a snapshot of plan <b id="code"></b>. Changes in the planner need a new export.</p>
+        <iframe id="screen" sandbox="allow-scripts" title="Priority first · portable stage timer"></iframe>
+      </div>
+    </section>
+    <noscript>Enable JavaScript to calculate the comparison and run the clock.</noscript>
+  </main>
+  <footer class="wrap"><span>Want to make a different call?</span><a href="index.html">Open the planner and choose Midnight demo ↗</a></footer>
+  <script>
+    const el = id => document.getElementById(id);
+    const show = Midnight.show();
+    const options = Timing.alternatives(show);
+    const balanced = options[0].plan;
+    const choice = options.find(item => item.name === "Priority first");
+    const plan = choice.plan;
+    const sheet = Crew.sheet(show, null, plan, choice.name);
+    const time = n => Timing.clock(n).split(" ")[0];
+    el("stop").textContent = time(show.stop);
+    el("uncut").textContent = time(plan.uncut);
+    function line(parent, values) {
+      const tr = el(parent).insertRow();
+      for (const value of values) tr.insertCell().textContent = value;
+      return tr;
+    }
+    plan.rows.forEach((r, i) => {
+      if (i < show.next) return;
+      const other = balanced.rows[i];
+      const tr = line("rows", [r.name, r.length, other.duration, r.duration]);
+      if (r.duration > other.duration) tr.className = "focus";
+    });
+    line("total", ["Finish", time(plan.uncut), time(balanced.finish), time(plan.finish)]);
+    const blocked = Timing.alternatives(Midnight.show(true))[0];
+    el("proof").textContent = "With the Q&A and the game protected, " +
+      "only the scene breakdown and credits can shrink. " + blocked.reason;
+    function url(body, type) {
+      return URL.createObjectURL(new Blob([body], {type: type + ";charset=utf-8"}));
+    }
+    const stage = Stage.exportHtml({title: show.name + " / " + choice.name + " / " + sheet.id, rows: plan.rows});
+    el("code").textContent = sheet.id;
+    el("clock").href = el("screen").src = url(stage, "text/html");
+    el("crew").href = url(sheet.text + "\n", "text/plain");
+  </script>
+</body>
+</html>

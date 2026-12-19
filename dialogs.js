@@ -20,7 +20,11 @@ document.addEventListener("keydown", e => {
   if (!backstage.hidden && e.key === "Escape") closeSheet();
 });
 function openSheet(role = null) {
-  const data = Crew.sheet(show,role);
+  // Sheets, prints and downloads follow the applied option only, never a preview.
+  const active = effectivePlan();
+  const overridePlan = active.isSelected ? active.plan : null;
+  const planName = active.isSelected ? active.name : "";
+  const data = Crew.sheet(show, role, overridePlan, planName);
   const {plan, rows, roles, text} = data;
   const idx = roles.indexOf(role);
   const scopeOptions = [null,...roles].map((owner,i) =>
@@ -31,21 +35,23 @@ function openSheet(role = null) {
     <div class="window"><b>${r.start}</b> – ${r.end}</div>
     <div class="change"><b>${r.duration} min</b><span>${r.status}</span></div>
   </li>`;
-  const trial = role === null && Crew.bestRelease(show,plan);
+  const trial = role === null && !overridePlan && Crew.bestRelease(show,plan);
   let advice = "";
   if (trial) {
     advice = `<div class="trial">Cue ${num(trial.index)} protected · Unlocking it would ${trial.saved ?
       "move the finish to <b>" + clock(trial.finish) + "</b> (" + (trial.late ? trial.late + " min late" : "on time") + ")." :
       "keep the same finish."} <button class="plain" id="inspect">Review lock</button></div>`;
   }
+  const canUndoSheet = active.isSelected;
+  const printPlanLabel = planName ? ` · ${esc(planName)}` : "";
   backstage.innerHTML = `<div class="sheet-tools">
       <button id="return">${icon("arrow")}Run of show</button>
-      <div><button id="copy">Copy</button><button id="download">${icon("download")}Download .txt</button>
+      <div>${canUndoSheet ? `<button id="sheetUndo">${icon("undo")}Undo plan</button>` : ""}<button id="copy">Copy</button><button id="download">${icon("download")}Download .txt</button>${typeof Stage !== "undefined" ? `<button id="stageExport">${icon("stage")}Stage clock</button>` : ""}
       <button class="dark" id="print">Print</button></div>
     </div>
     <div id="copyStatus" role="status"></div>
     <section class="paper">
-      <div class="print-id"><div>Cutline · ${esc(data.scope)} · Plan ${data.id} · ${data.verdict} · Finish ${data.finish}</div></div>
+      <div class="print-id"><div>Cutline · ${esc(data.scope)} · Plan ${data.id}${printPlanLabel} · ${data.verdict} · Finish ${data.finish}</div></div>
       <div class="mast">
         <div class="tagline">Cutline &nbsp; / &nbsp; Crew sheet <span>Plan ${data.id}</span></div>
         <h1 id="crewTitle" tabindex="-1">${esc(data.title)}</h1>
@@ -55,6 +61,7 @@ function openSheet(role = null) {
           <strong class="badge ${plan.late ? "late" : ""}">${icon(plan.late ? "warn" : "check")}${data.verdict}</strong>
         </div>
         <div class="totals">${data.delay}</div>
+        ${planName ? `<div class="sheet-plan-note">Selected plan: <strong>${esc(planName)}</strong></div>` : ""}
       </div>
       ${plan.late ? `<div class="shortfall" role="alert">All available cuts used. Still <b>${plan.late} min over</b> with current limits.</div>` : ""}
       ${advice}
@@ -69,6 +76,9 @@ function openSheet(role = null) {
   $("copyText").value = text;
   $("return").onclick = closeSheet;
   $("print").onclick = () => window.print();
+  if ($("sheetUndo")) $("sheetUndo").onclick = () => {
+    if (undoAppliedPlan()) openSheet(null);
+  };
   if ($("inspect")) $("inspect").onclick = () => {
     closeSheet();
     const control = $("rows").querySelector(`[data-lock="${trial.index}"]`);
@@ -94,15 +104,14 @@ function openSheet(role = null) {
       status.textContent = "Text selected. Use your device’s Copy command.";
     }
   };
-  $("download").onclick = () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
-    link.download = "cutline-" + data.id + (idx < 0 ? "-all" : "-role-" + (idx+1)) + ".txt";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  $("download").onclick = () => downloadFile("cutline-" + data.id + (idx < 0 ? "-all" : "-role-" + (idx+1)) + ".txt", text, "text/plain;charset=utf-8");
+  if ($("stageExport")) $("stageExport").onclick = () => {
+    const out = exportStage();
+    status.textContent = `Downloaded stage clock for ${out.name} (Plan ${out.id}, all cues).`;
   };
 }
 $("sheet").onclick = () => {
+  if (previewIndex !== null) { previewIndex = null; render(); }
   returnY = window.scrollY;
   document.body.classList.add("with-sheet");
   backstage.hidden = false;
@@ -124,6 +133,7 @@ function addLine(cue = {name:"",owner:"",length:10,min:5}, selected = false) {
     <input class="ownerName" aria-label="Owner" placeholder="Crew" maxlength="60" value="${esc(cue.owner)}">
     <label>Length<input type="number" min="1" max="720" required value="${cue.length}" class="length"></label>
     <label>Min<input type="number" min="1" max="720" required value="${cue.min}" class="minimum"></label>
+    <label>Priority<input type="number" min="-99" max="99" required value="${cue.priority ?? 0}" class="priority"></label>
     <div class="tools">${["up","down","close"].map((k,i) => `<button type="button" data-op="${k}" class="plain" aria-label="${["Move up","Move down","Remove cue"][i]}">${icon(k)}</button>`).join("")}</div>`;
   $("lines").append(row);
   return row;
@@ -147,7 +157,8 @@ function editShow(fresh) {
       <label>Hard stop<input id="stop" type="time" value="${clock(draft.stop%1440)}" required></label>
     </div>
     <p class="hint">An earlier stop means the next day. Select the next cue using the circle. Length and minimum are in minutes. Set them equal to fix a cue.</p>
-    <div class="line columnTitles" aria-hidden="true"><span>Next</span><span>Cue name</span><span>Owner</span><span>Length</span><span>Min</span></div>
+    <p class="hint">Priority first trims lower numbers first. Give important cues a higher number, or lock them in the running order to prevent any cut.</p>
+    <div class="line columnTitles" aria-hidden="true"><span>Next</span><span>Cue name</span><span>Owner</span><span>Length</span><span>Min</span><span>Priority</span></div>
     <div id="lines"></div>
     <button type="button" id="add">${icon("plus")}Add cue</button>
     <p class="hint">${fresh ? "Saving replaces your current show and resets the delay." : "Saving keeps the current delay and any locks on flexible cues."}</p>
@@ -189,12 +200,15 @@ function editShow(fresh) {
       const length = field("length").valueAsNumber, min = field("minimum").valueAsNumber;
       if (!name) field("cueName").setCustomValidity("Enter a cue name.");
       if (min > length) field("minimum").setCustomValidity("Minimum cannot exceed length.");
-      return { name, owner:field("ownerName").value.trim() || "Crew", length, min,
+      const kept = { name, owner:field("ownerName").value.trim() || "Crew", length, min,
         locked: min < length && row.dataset.locked === "true" };
+      kept.priority = field("priority").valueAsNumber;
+      return kept;
     });
     if (!$("form").reportValidity()) return;
     const next = lines.findIndex(line => line.querySelector("input").checked);
     show = { name, cues, next, start, stop, delay:draft.delay, demo:false };
+    clearPlanSelection();
     modal.close();
     render();
   };

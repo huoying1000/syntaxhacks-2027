@@ -12,8 +12,29 @@
     return (hash >>> 0).toString(16).padStart(8, "0").toUpperCase();
   }
 
-  function sheet(show, role = null) {
-    const plan = schedule(show);
+  function summarizePlan(show, plan) {
+    const upcoming = plan.rows.slice(show.next).map((cue, offset) => ({
+      index: show.next + offset,
+      no: number(show.next + offset),
+      name: cue.name,
+      owner: cue.owner,
+      length: cue.length,
+      min: cue.min,
+      duration: cue.duration,
+      cut: cue.cut,
+      locked: Boolean(cue.locked),
+      fixed: cue.min === cue.length,
+      start: clock(cue.time),
+      end: clock(cue.time + cue.duration)
+    }));
+    const kept = upcoming.filter(item => item.cut === 0);
+    const affected = upcoming.filter(item => item.cut > 0);
+    const rolesAffected = [...new Set(affected.map(item => item.owner))];
+    return {upcoming, kept, affected, rolesAffected};
+  }
+
+  function sheet(show, role = null, overridePlan = null, planName = "") {
+    const plan = overridePlan || schedule(show);
     const remaining = plan.rows.slice(show.next).map((cue, offset) => {
       const status = cue.min === cue.length ? "Fixed" : cue.locked ? "Locked" :
         cue.cut ? `Cut ${cue.cut} min from ${cue.length}` : "Unchanged";
@@ -32,13 +53,54 @@
     const verdict = plan.late ? plan.late + " MIN LATE" : "ON TIME";
     const finish = clock(plan.finish), stop = clock(show.stop);
     const delay = `Delay +${show.delay} min before cue ${number(show.next)} | Recovered ${plan.saved} min`;
-    const lines = [title + " / Crew sheet", `${scope} | Plan ${id}`,
+    const planTag = planName ? ` | ${planName}` : "";
+    const lines = [title + " / Crew sheet", `${scope} | Plan ${id}${planTag}`,
       `Hard stop ${stop} | Finish ${finish} | ${verdict}`, delay, "", "REMAINING CUES"];
     for (const r of rows) {
       lines.push(`${r.no}  ${r.start} – ${r.end}  ${r.name} / ${r.owner}`,
         `    ${r.duration} min · ${r.status}`);
     }
-    return {title, id, scope, roles, rows, verdict, finish, stop, delay, text: lines.join("\n"), plan};
+    return {title, id, scope, roles, rows, verdict, finish, stop, delay, planName, text: lines.join("\n"), plan};
+  }
+
+  function updateNotice(show, plan, meta = {}) {
+    const name = meta.name || "Revised plan";
+    const reason = meta.reason || "";
+    const summary = summarizePlan(show, plan);
+    const data = sheet(show, null, plan, name);
+    const finishLine = plan.late
+      ? `Finish ${data.finish} (${plan.late} min late, hard stop ${data.stop}) · Saved ${plan.saved} min`
+      : `Finish ${data.finish} (on time for ${data.stop} hard stop) · Saved ${plan.saved} min`;
+    const keptText = summary.kept.length
+      ? summary.kept.map(c => `${c.no} ${c.name} (${c.duration}m${c.fixed ? ", fixed" : c.locked ? ", locked" : ""})`).join(", ")
+      : "None";
+    const lines = [
+      `${data.title} · Live update (${name} · Plan ${data.id})`,
+      finishLine
+    ];
+    if (reason) lines.push(`Reason: ${reason}`);
+    lines.push(`Kept full length: ${keptText}`);
+    if (summary.affected.length) {
+      lines.push(`Affected crew (${summary.rolesAffected.join(", ")}):`);
+      for (const c of summary.affected) {
+        lines.push(`- ${c.owner}: ${c.no} ${c.name} ${c.start} – ${c.end} (${c.duration}m, cut ${c.cut}m from ${c.length}m)`);
+      }
+    } else {
+      lines.push("Affected crew: None (all remaining cues keep full length)");
+    }
+    return {
+      id: data.id,
+      name,
+      reason,
+      finish: data.finish,
+      stop: data.stop,
+      late: plan.late,
+      saved: plan.saved,
+      kept: summary.kept,
+      affected: summary.affected,
+      rolesAffected: summary.rolesAffected,
+      text: lines.join("\n")
+    };
   }
 
   // Change only one lock in the counterfactual. Other protections are binding.
@@ -66,7 +128,7 @@
     }
     return best;
   }
-  const api = {sheet, compareLock, bestRelease};
+  const api = {sheet, summarizePlan, updateNotice, compareLock, bestRelease};
   if (typeof module !== "undefined") module.exports = api;
   else root.Crew = api;
 })(globalThis);

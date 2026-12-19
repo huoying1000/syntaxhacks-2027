@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="timing.js"></script>
   <script defer src="crew.js"></script>
+  <script defer src="midnight.js"></script>
+  <script defer src="stage.js"></script>
   <script defer src="app.js"></script>
   <script defer src="dialogs.js"></script>
 </head>
@@ -15,7 +17,9 @@
   <header><div class="wrap bar">
     <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#1c2030"/><path d="M11 9h7l-7 18H4.8z" fill="#ff875d"/><path d="M22 9h9l-7 18h-9z" fill="#d3fa83"/></svg>Cutline</div>
     <div class="actions">
+      <button id="restore" class="plain" hidden><i data-icon="undo"></i>Restore my show</button>
       <button id="reset" class="plain"><i data-icon="reset"></i>Reset demo</button>
+      <button id="midnight" class="plain"><i data-icon="moon"></i>Midnight demo</button>
       <button id="edit"><i data-icon="edit"></i>Edit show</button>
       <button id="sheet" class="dark"><i data-icon="sheet"></i>Crew sheet</button>
     </div>
@@ -27,11 +31,16 @@
     </section>
     <section class="timeline" aria-label="Finish time comparison">
       <div class="summary">
-        <div><div class="kicker">Projected finish</div><div id="result" aria-live="polite"></div></div>
+        <div>
+          <div class="kicker-row"><span class="kicker">Projected finish</span><span id="planPill" class="plan-pill" hidden></span></div>
+          <div id="result" aria-live="polite"></div>
+        </div>
         <div class="legend"><span><b class="striped"></b>Delay</span><span><b class="limit"></b>Hard stop</span></div>
       </div>
       <div id="chart" aria-hidden="true"></div>
     </section>
+    <section id="plans" class="plans" aria-label="Recovery options" hidden></section>
+    <section id="updateBar" class="update-bar" aria-live="polite" hidden></section>
     <div class="desk">
       <section class="panel rundown">
         <div class="panel-head"><h2>Run of show</h2><span id="count"></span></div>
@@ -60,7 +69,7 @@
           <div id="advice" aria-live="polite"></div>
           <details><summary>How are cuts calculated?</summary>
           <p>Enter the total time lost before the next cue, relative to the original schedule. Earlier cues are treated as done. Each new plan starts from the original lengths.</p>
-          <p>Cutline uses any buffer first, then splits the minutes needed in proportion to each remaining cue’s time above its minimum. Leftover whole minutes go to the largest fractions, in show order for ties. Lock a cue to keep its full length.</p></details>
+          <p>Cutline uses any buffer first. Balanced shares cuts in proportion to the minutes above each minimum. Leftover minutes go to the largest fractions, in show order for ties. Priority first trims lower numbers first. Set priorities in Edit show. Lock a cue to keep its full length in every plan.</p></details>
         </div>
       </section>
     </div>

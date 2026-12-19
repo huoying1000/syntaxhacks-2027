@@ -25,7 +25,11 @@ h1{font-size:clamp(28px,3vw,38px);line-height:1.14;letter-spacing:-1.6px;overflo
 .bounds em{height:16px;width:1px;background:#d5d7dd;margin:0 10px}
 .timeline{background:var(--ink);border-radius:19px;padding:24px 30px 28px;color:white}
 .summary{align-items:flex-end;gap:10px}
+.kicker-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .kicker,th,small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.35px;color:#bfc3d2}
+.plan-pill{font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:#31374d;color:#eef0f8}
+.plan-pill.is-preview{background:#47412c;color:#ffe69b}
+.plan-pill.is-applied{background:#2d4a3c;color:#c9fae2}
 #result{gap:14px;font-size:36px;line-height:1.27;letter-spacing:-1px;margin-top:3px;flex-wrap:wrap}
 #result s{color:#abaebd;text-decoration-thickness:2px;font-weight:500}
 #result>svg{width:26px;height:26px;color:#adafbb}
@@ -158,7 +162,7 @@ dialog::backdrop{background:#10142180}
 #copyText{width:100%;height:min(380px,52dvh);resize:vertical;font:15px/1.6 Consolas,monospace;background:#f7f8fa}
 .metadata{display:grid;grid-template-columns:1fr 136px 136px;gap:10px}
 .metadata input{display:block;width:100%;margin-top:5px;font-weight:400;height:44px}
-.line{display:grid;grid-template-columns:38px 1.4fr 1fr 68px 68px 104px;gap:7px;align-items:center;margin-bottom:9px}
+.line{display:grid;grid-template-columns:38px 1.4fr 1fr repeat(3,68px) 104px;gap:7px;align-items:center;margin-bottom:9px}
 .line input{width:100%;padding:9px;font-size:14px}
 .line input[type=radio]{height:18px;accent-color:var(--ink);margin:0}
 .line label{font-size:0;margin:0;font-weight:400}
@@ -169,11 +173,11 @@ dialog::backdrop{background:#10142180}
   .metadata{grid-template-columns:1fr 1fr}
   .metadata label:first-child{grid-column:1/-1}
   .columnTitles{display:none}
-  #lines .line{grid-template-columns:24px 1fr 1fr 1fr 1fr;border-top:1px solid var(--line);padding-top:10px;gap:5px}
-  .cueName,.ownerName,.tools{grid-column:span 2}
-  .line label{font-size:12px}
-  .line label:first-of-type{grid-column:2}
-  .tools{align-self:end;justify-content:end}
+  #lines .line{grid-template-columns:24px repeat(6,minmax(0,1fr));border-top:1px solid var(--line);padding-top:10px;gap:5px}
+  .cueName,.ownerName{grid-column:span 3}
+  .line label{grid-column:span 2;font-size:12px}
+  .line label:first-of-type{grid-column:2/span 2}
+  .tools{grid-column:2/-1;justify-content:end}
   .dialog-actions button{font-size:13px;padding:10px}
 }
 
@@ -248,3 +252,65 @@ dialog::backdrop{background:#10142180}
   .window,.assignment strong,.change b{font-size:11pt}
   .assignment span,.change span{font-size:10pt}
 }
+
+/* Recovery plan comparison desk & live update dispatch */
+.plans{margin-top:20px}
+.plans-head,.plan-card-top,.plan-metrics,.plan-actions,.update-head,.update-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plans-head,.plan-card-top,.update-head{justify-content:space-between}
+.plans-head{margin-bottom:12px}
+.plans-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.plans-title h2{font-size:19px;letter-spacing:-.4px}
+.plans-sub{font-size:13px;color:var(--muted)}
+.plans-bar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.plan-card{background:white;border:1.5px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:11px;min-width:0;transition:border-color .15s ease,box-shadow .15s ease}
+.plan-card.is-preview{border-color:#c98a1e;background:#fffdf7;box-shadow:0 0 0 1px #c98a1e}
+.plan-card.is-selected{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.plan-card.is-selected.is-late{border-color:#b5381c;box-shadow:0 0 0 1px #b5381c;background:#fffbf9}
+.plan-name-wrap{min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-name{font-size:16px;font-weight:700;letter-spacing:-.25px;overflow-wrap:anywhere}
+.plan-state{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#eceef4;color:#454b5e}
+.plan-state.is-selected{background:var(--ink);color:white}
+.plan-state.is-preview{background:#ffeac2;color:#7a4405}
+.plan-reason{font-size:13px;color:var(--muted);line-height:1.4;margin:0}
+.plan-metrics{justify-content:space-between;padding:10px 12px;border-radius:11px;background:#f7f8fb;border:1px solid #eceef4}
+.plan-finish{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.plan-finish strong{font-size:21px;letter-spacing:-.5px;line-height:1.1}
+.plan-saved{font-size:12.5px;font-weight:600;color:#3d4457}
+.plan-risk{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:#e1f6ed;color:#1d5a49;white-space:nowrap}
+.plan-risk.is-late{background:#ffd9cb;color:#6f2111}
+.plan-facts{display:grid;gap:8px;font-size:13px;line-height:1.4;flex:1}
+.plan-fact{display:grid;gap:2px}
+.plan-fact-label{font-size:11.5px;font-weight:600;color:var(--muted)}
+.plan-fact-val{color:var(--ink);overflow-wrap:anywhere}
+.plan-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.plan-tag{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:#f1f3f7;color:#3b4254}
+.plan-tag.is-cut{background:#ffede6;color:#85301c}
+.plan-tag.is-kept{background:#e7f6ee;color:#1f5848}
+.plan-actions{margin-top:2px;padding-top:10px;border-top:1px solid #eff0f4}
+.plan-actions button{flex:1 1 auto;font-size:13px;padding:8px 11px}
+
+.update-bar{margin-top:14px;background:white;border:1.5px solid var(--ink);border-radius:16px;padding:16px 20px;display:grid;gap:11px}
+.update-bar.is-late{border-color:#b5381c;background:#fffaf8}
+.update-bar.is-reverted{border-color:#c9cdd8;background:#f9fafc}
+.update-title{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.update-code{font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:#eceef4;color:#3d4457}
+.update-summary{font-size:13.5px;color:#444b5d;margin:0}
+.update-text{width:100%;min-height:116px;resize:vertical;font:13px/1.55 Consolas,monospace;background:#f7f8fa;border:1px solid #d8dae2;border-radius:10px;padding:10px 12px}
+.update-status{font-size:13px;font-weight:600;color:#2e5647}
+.update-status:empty{display:none}
+.sheet-plan-note{margin-top:6px;font-size:13px;color:#d6dced}
+
+@media(max-width:620px){
+  .plan-grid{grid-template-columns:1fr}
+  .plan-card{padding:14px}
+  .update-bar{padding:14px}
+  .update-actions button{flex:1 1 auto;font-size:12.5px;padding:9px 10px}
+}
+@media print{
+  .plans,.update-bar{display:none!important}
+}
+.plan-card.is-hover:not(.is-selected){border-color:#c9b25a;box-shadow:0 0 0 1px #c9b25a inset}
+#midnight svg,#restore svg{flex:none}
+.actions button[hidden],.update-bar[hidden],.plans[hidden]{display:none}
+@media(max-width:620px){.actions{flex-wrap:wrap;justify-content:flex-end}}

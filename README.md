@@ -4,7 +4,16 @@ A running order for the moment a show starts slipping. Give Cutline the next cue
 
 ## Run locally
 
-Download the repository as a ZIP, extract it and open `index.html` in a modern browser with JavaScript enabled. Keep the adjacent JS and CSS files together. There is no build step, account, network request, model or API key. The same directory can be served as static files.
+Extract the ZIP and open [midnight.html](midnight.html) for the interactive story or [index.html](index.html) for the planner. Use a modern browser with JavaScript enabled. Keep the adjacent JS and CSS files together. There is no build step, account, network request, model or API key.
+
+## Can we still take questions?
+
+1. In the planner, choose **Midnight demo**. The short film slips from 23:52 to 00:02. The venue closes at 00:40, ten minutes before the uncut finish. **+1d** marks the following day.
+2. Compare **Balanced** and **Priority first**. Both finish on time. The director gets six minutes in one and ten in the other. Choose **Use plan** on Priority first. Try **Undo plan**, then apply it again. **Preview** leaves the crew's plan untouched.
+3. Open **Crew sheet** and choose **Moderator**. Check the single assignment at 00:17–00:27. **Stage clock** saves a standalone HTML file with every cue. Open it on the stage device, press **Start cue**, pause or resume with Space, and advance with **Next cue** or the right arrow. At zero the clock shows overtime until the operator advances.
+4. Return to the planner. Lock cues 04 and 06. Only six minutes remain available to cut. The earliest finish is 00:44. Changing the delay, next cue, locks or show clears the choice and its undo history.
+
+The plan code ties the clock to the crew sheet. Download both again after changes. A saved clock never receives live updates.
 
 ## Try the fictional Campus Showcase
 
@@ -36,15 +45,21 @@ When another cue comes up, select it and enter its expected clock time. Alternat
 
 The uncut finish is the start plus all original lengths and the delay. Any gap before the deadline absorbs delay first. Finished cues and protected cues contribute zero flexibility. Each other cue contributes its length minus its minimum.
 
-Cutline takes the smaller of the overrun and the sum of those contributions. Each cue gives up a proportional share of that many minutes. The algorithm rounds down, then assigns leftover minutes by descending fractional remainder, breaking ties in show order. It never cuts below the minimum. If even the shortest legal running order misses the deadline, the remaining overrun stays visible. The latest safe start assumes the crew can use all remaining flexibility.
+Balanced shares the needed cuts in proportion to those contributions. It rounds down, then assigns leftover minutes by descending fractional remainder, breaking ties in show order. The latest safe start assumes the crew can use all remaining flexibility.
+
+In **Edit show**, set a higher **Priority** for cues you prefer to keep. Priority first trims lower numbers first and shares cuts within each tier. A lock guarantees the full duration. Other options protect the opening or finale, minimize the number of edits or accept a later finish. The planner shows identical results only once.
+
+For a second negotiation, load the midnight demo again and change the game's priority from 1 to 4. Save and use Priority first. The host gets eight minutes and the director gets six. The room still clears at 00:40.
 
 ## Privacy and limits
 
-One show is saved to this browser's local storage when available. File URL persistence varies by browser. Storage can be cleared and is not a backup. Prefer role names over personal details on shared devices. No live synchronization, automatic messaging, parallel stages or second-level timing. Confirm proposed changes with the people running the show.
+Cutline saves the current show and selected plan in browser storage when available. Loading a demo from a custom show asks for confirmation and keeps a copy accessible through **Restore my show**. File URL persistence varies by browser. Keep your own backup. Use role names on shared devices. Scheduling uses whole minutes on one sequential stage. The clock counts seconds. Confirm changes with the people running the show.
 
 ## Test
 
-With Node.js 20 or later installed, run `node --test tests/timing.test.js tests/crew.test.js` from this directory. The six tests cover the demo, locks, role scopes, live revisions, buffers, midnight, ties and 5,000 deterministic generated schedules. The generated checks compare against the earliest feasible finish and verify each start, duration and minimum.
+With Node.js 20 or later, run `node scenario.cjs` to compare the two midnight cases. Use `node scenario.cjs blocked --json` for machine-readable results. For a custom show, pipe JSON into `node scenario.cjs --stdin`. Times use whole minutes from the start day's midnight and the next cue index starts at zero.
+
+Run `node --test tests/timing.test.js tests/crew.test.js tests/alternatives.test.cjs` from this directory. Checks include 5,000 generated schedules, exhaustive comparisons on 270 small cases and agreement between the moderator's sheet and the exported clock.
 
 ## Sources and tools
 
@@ -52,4 +67,4 @@ The interface, icons, scheduling code and fictional scenario were created for th
 
 ## AI Usage
 
-OpenAI Codex (GPT-6) proposed the concept, designed and implemented the application, wrote tests, ran local checks and prepared the submission materials. Antigravity (Gemini 4 Neon) built a separate backstage prototype, identified missing or misplaced page headers and gray page backgrounds, and independently checked the fix in Edge. Codex adapted the repeating header approach for Cutline and checked the output in Chrome. The standalone prototype is not bundled. Playwright drove the recorded demo and [PyMuPDF](https://pymupdf.readthedocs.io/) helped check local browser printouts during development. The application uses deterministic JavaScript. Both rehearsal scenarios are fictional.
+OpenAI Codex (GPT-6) created the original application, scheduling algorithms, crew exports, stage timer, editable priorities, interactive midnight story, tests and written materials. Antigravity (Gemini 4 Neon) contributed an early comparison interface and crew update logic, prototyped a separate backstage view, reported print issues and checked the fix in Edge. The standalone prototype is excluded. Claude (Opus 5.5) completed the interactive comparison, apply and undo controls, connected the demo and stage download, ran offline browser tests and recorded the presentation. Codex integrated the changes and tested the handoff. [PyMuPDF](https://pymupdf.readthedocs.io/) helped check printouts. All shows are fictional. The application uses deterministic JavaScript.
