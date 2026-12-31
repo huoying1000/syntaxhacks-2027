@@ -2,6 +2,41 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {sheet, compareLock, bestRelease} = require("../crew");
 
+test("an inline rank changes the handoff without changing the hard stop", () => {
+  const show = require("../midnight").show();
+  const priority = () => require("../timing").alternatives(show).find(p => p.name === "Priority first").plan;
+  const before = priority();
+  show.cues[5].priority++;
+  const after = priority();
+  assert.equal(after.finish, before.finish);
+  assert.deepEqual(after.rows.slice(3).map(r => r.duration), [10,5,4,4]);
+  assert.notEqual(sheet(show, null, before).id, sheet(show, null, after).id);
+  show.cues[5].priority = 99;
+  assert.equal(priority().rows[5].duration, 8);
+  show.cues[5].priority = -99;
+  assert.equal(priority().rows[5].duration, 3);
+});
+
+test("single release quotes the achievable finish under every other lock", () => {
+  const {alternatives, schedule} = require("../timing");
+  for (const delay of [10, 14]) {
+    const show = require("../midnight").show(true);
+    show.delay = delay;
+    for (const {plan} of alternatives(show)) {
+      const quote = bestRelease(show, plan);
+      assert.equal(quote.index, 3);
+      const next = structuredClone(show);
+      next.cues[quote.index].locked = false;
+      const actual = schedule(next);
+      assert.equal(quote.finish, actual.finish);
+      assert.equal(quote.saved, plan.finish - actual.finish);
+      assert.equal(quote.late, delay === 10 ? 0 : 2);
+      assert.equal(actual.rows[5].duration, 8);
+      assert.equal(show.cues[3].locked, true);
+    }
+  }
+});
+
 function night() {
   const cues = [
     ["Briefing", "Host", 5, 1], ["Intro", "Audio", 10, 4],

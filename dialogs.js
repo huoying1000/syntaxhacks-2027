@@ -75,7 +75,7 @@ function openSheet(role = null) {
     </details>`;
   $("copyText").value = text;
   $("return").onclick = closeSheet;
-  $("print").onclick = () => window.print();
+  $("print").onclick = () => { markSent(role === null ? "Print" : "Print · " + role); window.print(); };
   if ($("sheetUndo")) $("sheetUndo").onclick = () => {
     if (undoAppliedPlan()) openSheet(null);
   };
@@ -96,29 +96,32 @@ function openSheet(role = null) {
   $("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(text);
+      markSent(role === null ? "Copy" : "Copy · " + role);
       status.textContent = "Copied " + data.scope + " to clipboard.";
     } catch {
       if (!status.isConnected) return;
       backstage.querySelector("details").open = true;
       $("copyText").select();
+      markSent(role === null ? "Copy" : "Copy · " + role);
       status.textContent = "Text selected. Use your device’s Copy command.";
     }
   };
-  $("download").onclick = () => downloadFile("cutline-" + data.id + (idx < 0 ? "-all" : "-role-" + (idx+1)) + ".txt", text, "text/plain;charset=utf-8");
+  $("download").onclick = () => markSent(role === null ? "Download" : "Download · " + role) || downloadFile("cutline-" + data.id + (idx < 0 ? "-all" : "-role-" + (idx+1)) + ".txt", text, "text/plain;charset=utf-8");
   if ($("stageExport")) $("stageExport").onclick = () => {
     const out = exportStage();
     status.textContent = `Downloaded stage clock for ${out.name} (Plan ${out.id}, all cues).`;
   };
 }
-$("sheet").onclick = () => {
+function showSheet(role = null) {
   if (previewIndex !== null) { previewIndex = null; render(); }
   returnY = window.scrollY;
   document.body.classList.add("with-sheet");
   backstage.hidden = false;
-  openSheet();
+  openSheet(role);
   window.scrollTo(0,0);
   $("crewTitle").focus({preventScroll:true});
-};
+}
+$("sheet").onclick = () => showSheet();
 
 function minutes(value) {
   const [hours, mins] = value.split(":").map(Number);

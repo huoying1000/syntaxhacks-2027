@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; connect-src 'none'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Cutline · Live show timing</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script defer src="timing.js"></script>
   <script defer src="crew.js"></script>
@@ -39,13 +40,15 @@
       </div>
       <div id="chart" aria-hidden="true"></div>
     </section>
+    <section id="handoff" class="handoff" aria-label="Crew handoff"></section>
     <section id="plans" class="plans" aria-label="Recovery options" hidden></section>
     <section id="updateBar" class="update-bar" aria-live="polite" hidden></section>
     <div class="desk">
       <section class="panel rundown">
         <div class="panel-head"><h2>Run of show</h2><span id="count"></span></div>
+        <p class="rank-help">Higher priorities keep more time. Adjust a rank to use Priority first from the default plan. Locks always hold.</p>
         <table>
-          <thead><tr><th>Cue</th><th>Start</th><th>Length</th><th>Cut</th><th>Protect</th></tr></thead>
+          <thead><tr><th>Cue</th><th>Start</th><th>Length</th><th>Cut</th><th>Priority</th><th>Protect</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </section>
@@ -67,13 +70,14 @@
           </div>
           <div id="timeNotice" role="status"></div>
           <div id="advice" aria-live="polite"></div>
+          <button type="button" id="crewFlag" class="crew-flag" hidden></button>
           <details><summary>How are cuts calculated?</summary>
           <p>Enter the total time lost before the next cue, relative to the original schedule. Earlier cues are treated as done. Each new plan starts from the original lengths.</p>
           <p>Cutline uses any buffer first. Balanced shares cuts in proportion to the minutes above each minimum. Leftover minutes go to the largest fractions, in show order for ties. Priority first trims lower numbers first. Set priorities in Edit show. Lock a cue to keep its full length in every plan.</p></details>
         </div>
       </section>
     </div>
-    <footer><span id="storage"></span><span>Cutline &nbsp; / &nbsp; Live show timing</span></footer>
+    <footer><span id="storage"></span><a href="midnight.html" class="story-link">Midnight story ↗</a></footer>
   </main>
   <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
   <main id="backstage" hidden aria-labelledby="crewTitle"></main>

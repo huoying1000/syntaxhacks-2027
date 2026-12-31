@@ -44,10 +44,17 @@ let backup = null; // the visitor's own show, kept while a demo is loaded
 let currentAlts = [];
 let previewIndex = null;
 let selectedPlan = null; // { index, name, reason, plan }
-// Only decisions are reversible. A new live constraint starts a fresh history.
+// Undo plan only changes the strategy. Live edits have their own history.
 let undoStack = [];
 let updateFeedback = "";
 let revertMessage = "";
+// Live changes (delay, locks, priority, next cue) are undoable one step at a time.
+let changes = [];
+let hoverMute = null;
+let carryNote = "";
+// The last plan actually handed to the crew (copy, download, print, stage clock).
+const sentKey = "cutline-sent-v1";
+let sent = null;
 
 function readAlternatives(targetShow) {
   if (typeof Timing.alternatives !== "function") return [];
@@ -66,6 +73,84 @@ function clearPlanSelection() {
   updateFeedback = "";
   revertMessage = "";
   undoStack = [];
+  changes = [];
+  carryNote = "";
+}
+
+// Apply a live change without losing the chosen strategy: the same option is
+// recalculated for the new situation, or the operator is told it no longer fits.
+function liveChange(kind, mutate, extra = {}) {
+  // Keep the controls in place when the crew notice above the desk grows.
+  const desk = document.querySelector(".desk");
+  const offset = desk.getBoundingClientRect().top;
+  const before = { kind, at: Date.now(), show: structuredClone(show), selectedPlan, carryNote, undoStack: [...undoStack], ...extra };
+  const kept = selectedPlan?.name || (kind === "priority" ? "Priority first" : "");
+  mutate();
+  previewIndex = null; updateFeedback = ""; revertMessage = ""; undoStack = [];
+  selectedPlan = null;
+  // A "no longer fits" warning stays until the operator chooses a plan again.
+  if (kept) {
+    const alts = readAlternatives(show);
+    const index = alts.findIndex(alt => alt.name === kept);
+    // The release quote is the earliest legal finish. An intentionally late
+    // strategy must not override the result promised by the button.
+    if (index >= 0 && (extra.finish == null || alts[index].plan.finish === extra.finish)) {
+      selectedPlan = { index, name: kept, reason: alts[index].reason || "", plan: alts[index].plan };
+      carryNote = before.selectedPlan ? `Kept "${kept}" and recalculated it for this change.` : "Applied Priority first to the new ranks.";
+    } else if (extra.finish != null) {
+      carryNote = `Switched to the default plan to finish at ${clock(extra.finish)}.`;
+    } else if (!before.selectedPlan) {
+      carryNote = "Priority saved. No distinct priority plan for these limits.";
+    } else carryNote = `"${kept}" no longer fits. The default plan is active until you choose again.`;
+  }
+  const last = changes[changes.length - 1];
+  // Typing or stepping the delay quickly counts as one change.
+  if (kind === "delay" && last && last.kind === "delay" && before.at - last.at < 2000) last.at = before.at;
+  else { changes.push(before); if (changes.length > 30) changes.shift(); }
+  // Stepping back to where the burst started leaves nothing to undo.
+  const top = changes[changes.length - 1];
+  if (kind === "delay" && top.show.delay === show.delay) {
+    changes.pop(); selectedPlan = top.selectedPlan; undoStack = top.undoStack; carryNote = top.carryNote;
+  }
+  render();
+  if (offset < innerHeight) window.scrollBy(0, desk.getBoundingClientRect().top - offset);
+}
+
+function changeLabel(entry) {
+  if (entry.kind === "delay") return `delay +${entry.show.delay} → +${show.delay} min`;
+  if (entry.kind === "next") return `next cue ${num(entry.show.next)} → ${num(show.next)}`;
+  if (entry.kind === "priority") return `priority ${num(entry.index)} · P${entry.show.cues[entry.index].priority ?? 0} → P${show.cues[entry.index].priority}`;
+  const i = entry.index, was = entry.show.cues[i].locked;
+  return `${was ? "unlock" : "protect"} ${num(i)}`;
+}
+
+function undoChange() {
+  const entry = changes.pop();
+  if (!entry) return;
+  const label = changeLabel(entry);
+  show = entry.show; selectedPlan = entry.selectedPlan; undoStack = entry.undoStack;
+  previewIndex = null; updateFeedback = ""; carryNote = entry.carryNote;
+  revertMessage = `Undid ${label}.`;
+  render();
+  if ($("undoChange")) $("undoChange").focus({preventScroll:true});
+  else $("delay").focus({preventScroll:true});
+}
+
+function markSent(via) {
+  const active = effectivePlan();
+  const now = new Date(), two = n => String(n).padStart(2, "0");
+  sent = {
+    id: Crew.sheet(show, null, active.plan, active.name).id, name: active.name || "Default plan", via,
+    at: two(now.getHours()) + ":" + two(now.getMinutes()), finish: active.plan.finish,
+    rows: active.plan.rows.map(r => ({ name: r.name, time: r.time, duration: r.duration }))
+  };
+  try { localStorage.setItem(sentKey, JSON.stringify(sent)); } catch { /* Memory copy remains. */ }
+  renderHandoff();
+}
+
+function forgetSent() {
+  sent = null;
+  try { localStorage.removeItem(sentKey); } catch { /* Storage is optional. */ }
 }
 
 function getActivePlan() {
@@ -100,6 +185,7 @@ function exportStage() {
   const id = Crew.sheet(show, null, active.plan, active.name).id;
   const title = [show.name, active.name, id].filter(Boolean).join(" / ");
   downloadFile("cutline-" + id + "-stage.html", Stage.exportHtml({ title, rows: active.plan.rows, next: show.next }), "text/html;charset=utf-8");
+  markSent("Stage clock");
   return { id, name: active.name || "Default plan" };
 }
 
@@ -116,6 +202,7 @@ function applyPlanOption(index) {
   previewIndex = null;
   updateFeedback = "";
   revertMessage = "";
+  carryNote = "";
   render();
 }
 
@@ -184,6 +271,73 @@ function hoverPlan(index) {
     card.classList.toggle("is-hover", Number(card.dataset.altCard) === index));
 }
 
+// Compare what the crew holds with what is now in force. Preview never counts.
+function renderHandoff() {
+  const host = $("handoff");
+  const active = effectivePlan(), p = active.plan;
+  const id = Crew.sheet(show, null, p, active.name).id;
+  const now = active.name || "Default plan";
+  const changed = !sent ? [] : p.rows.flatMap((r, i) => {
+    const was = sent.rows[i];
+    return i >= show.next && (!was || was.name !== r.name || was.time !== r.time || was.duration !== r.duration) ? [{ i, r, was }] : [];
+  });
+  const stale = Boolean(sent) && (changed.length > 0 || sent.finish !== p.finish);
+  const last = changes[changes.length - 1];
+  const undo = last ? `<button type="button" id="undoChange">${icon("undo")}Undo ${esc(changeLabel(last))}</button>` : "";
+  const send = typeof Stage !== "undefined" ? `<button type="button" class="${stale || !sent ? "dark" : ""}" id="sendStage">${icon("stage")}${sent ? "Re-send" : "Send"} stage clock</button>` : "";
+  const note = carryNote ? `<p class="handoff-note">${esc(carryNote)}</p>` : "";
+  const span = r => `${clock(r.time).replace(" +1d", "")}–${clock(r.time + r.duration)}`;
+  let state = "idle", head = `Crew has nothing yet. Send Plan ${id} (${esc(now)}) before the next cue.`, body = "";
+  if (sent && !stale) {
+    state = "sync";
+    head = `Crew is up to date · Plan ${esc(sent.id)} (${esc(sent.name)}) via ${esc(sent.via)} at ${esc(sent.at)}`;
+  } else if (stale) {
+    state = "stale";
+    head = `Crew still has Plan ${esc(sent.id)} (${esc(sent.name)}). In force now: Plan ${id} (${esc(now)}).`;
+    const moved = changed.map(({ i, r, was }) => `<li><span class="chip" style="background:${color(i)}">${num(i)}</span>
+      <span><b>${esc(r.name)}</b> · ${esc(r.owner)}</span>
+      <span class="was">${was ? esc(span(was) + " · " + was.duration + "m") : "new"}</span>${icon("arrow")}
+      <span class="now">${span(r)} · ${r.duration}m</span></li>`).join("");
+    const limits = [`<li class="${p.late ? "miss" : "ok"}">${icon(p.late ? "warn" : "flag")}Hard stop ${clock(show.stop)} · ${p.late ? "missed" : "met"}</li>`,
+      ...p.rows.flatMap((r, i) => i >= show.next && (r.locked || r.min === r.length)
+        ? [`<li class="ok">${icon("lock")}${num(i)} ${esc(r.name)} · ${r.duration} min ${r.locked ? "protected" : "fixed"}</li>`] : [])].join("");
+    body = `<div class="handoff-grid">
+      <div><h3>Changed for the crew (${changed.length})</h3><ul class="moved">${moved || "<li>No cue times changed. The finish moved.</li>"}</ul></div>
+      <div><h3>Hard limits</h3><ul class="limits">${limits}</ul></div>
+      <div class="short ${p.late ? "is-late" : ""}"><h3>Still short</h3><strong>${p.late} min</strong>
+        <span>${p.late ? `Finishes ${clock(p.finish)}` : `On time · ${clock(p.finish)}`}</span></div>
+    </div>`;
+  }
+  host.className = "handoff is-" + state;
+  host.innerHTML = `<div class="handoff-head"><p class="handoff-title" role="status">${icon(state === "stale" ? "warn" : state === "sync" ? "check" : "sheet")}<span>${head}</span></p>
+    <div class="handoff-actions">${undo}${send}</div></div>${note}${body}`;
+  if (changed.length) {
+    const links = document.createElement("div");
+    links.className = "changed-roles";
+    for (const role of new Set(changed.map(({r}) => r.owner))) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `Open ${role} sheet`;
+      button.onclick = () => showSheet(role);
+      links.append(button);
+    }
+    host.append(links);
+  }
+  const flag = $("crewFlag");
+  flag.hidden = state === "idle";
+  flag.className = "crew-flag is-" + state;
+  flag.innerHTML = state === "stale"
+    ? `${icon("warn")}<span>Crew still has Plan ${esc(sent.id)}. ${changed.length} ${changed.length === 1 ? "cue" : "cues"} changed · Review</span>`
+    : `${icon("check")}<span>Crew is up to date · Plan ${sent ? esc(sent.id) : ""}</span>`;
+  flag.onclick = () => { host.scrollIntoView({ block: "start", behavior: "smooth" }); ($("sendStage") || host).focus({ preventScroll: true }); };
+  if ($("undoChange")) $("undoChange").onclick = undoChange;
+  if ($("sendStage")) $("sendStage").onclick = () => {
+    const out = exportStage();
+    updateFeedback = `Downloaded stage clock for ${out.name} (Plan ${out.id}).`;
+    if ($("updateStatus")) $("updateStatus").textContent = updateFeedback;
+  };
+}
+
 function renderPlans() {
   const host = $("plans");
   const bar = $("updateBar");
@@ -246,8 +400,11 @@ function renderPlans() {
         </div>
       </div>
       <div class="plan-actions">
-        <button type="button" data-preview-alt="${i}" aria-pressed="${isPreview}">${isPreview ? "Exit preview" : "Preview"}</button>
-        <button type="button" class="dark" data-use-alt="${i}" ${isSelected && !isPreview ? "disabled" : ""}>${isSelected && !isPreview ? "Active plan" : "Use plan"}</button>
+        ${isSelected && !isPreview
+          ? `<button type="button" data-undo-card>${icon("undo")}Undo plan</button>
+             <button type="button" class="dark" disabled>Active plan</button>`
+          : `<button type="button" data-preview-alt="${i}" aria-pressed="${isPreview}">${isPreview ? "Exit preview" : "Preview"}</button>
+             <button type="button" class="dark" data-use-alt="${i}">Use plan</button>`}
       </div>
     </article>`;
   }).join("");
@@ -283,9 +440,19 @@ function renderPlans() {
   host.querySelectorAll("[data-use-alt]").forEach(btn => {
     btn.onclick = () => applyPlanOption(Number(btn.dataset.useAlt));
   });
+  host.querySelectorAll("[data-undo-card]").forEach(btn => {
+    btn.onclick = () => undoAppliedPlan();
+  });
+  // After a click (use, undo, preview) the card under the pointer stays quiet
+  // until the pointer leaves, so the result is not masked by a hover preview.
   host.querySelectorAll("[data-alt-card]").forEach(card => {
-    card.onpointerenter = e => { if (e.pointerType === "mouse") hoverPlan(Number(card.dataset.altCard)); };
-    card.onpointerleave = e => { if (e.pointerType === "mouse") hoverPlan(null); };
+    const index = Number(card.dataset.altCard);
+    card.onpointerenter = e => { if (e.pointerType === "mouse" && index !== hoverMute) hoverPlan(index); };
+    card.onpointerleave = e => {
+      if (e.pointerType !== "mouse") return;
+      if (index === hoverMute) { hoverMute = null; return; }
+      hoverPlan(null);
+    };
   });
 
   // Render ready-to-send crew update notice after a plan is selected (or show revert confirmation)
@@ -326,12 +493,14 @@ function renderPlans() {
     $("copyUpdate").onclick = async () => {
       try {
         await navigator.clipboard.writeText(notice.text);
+        markSent("Copy update");
         updateFeedback = `Copied update for ${notice.name} (Plan ${notice.id}).`;
         if ($("updateStatus")) $("updateStatus").textContent = updateFeedback;
       } catch {
         if (!$("updateText")) return;
         $("updateText").focus();
         $("updateText").select();
+        markSent("Copy update");
         updateFeedback = "Update selected. Use your device’s Copy command.";
         if ($("updateStatus")) $("updateStatus").textContent = updateFeedback;
       }
@@ -362,6 +531,7 @@ function render() {
   $("bounds").innerHTML = `${icon("clock")} Start <strong>${clock(show.start)}</strong><em></em>${icon("flag")} Hard stop <strong>${clock(show.stop)}</strong>`;
 
   paintSummary(active);
+  renderHandoff();
   renderPlans();
   $("restore").hidden = !(backup && show.demo);
   if (backup) $("restore").title = "Restore " + backup.name;
@@ -376,11 +546,16 @@ function render() {
   $("less").disabled = !show.delay;
   $("more").disabled = show.delay === 720;
   $("presets").innerHTML = [0,5,8,15].map(n => `<button data-value="${n}" aria-pressed="${show.delay===n}">${n} min</button>`).join("");
-  $("count").textContent = p.rows.length === 1 ? "1 cue" : p.rows.length + " cues";
+  $("count").textContent = active.isSelected ? active.name : (p.rows.length === 1 ? "1 cue" : p.rows.length + " cues");
   $("rows").innerHTML = p.rows.map((cue, i) => {
     const past = i < show.next;
     const fixed = cue.length === cue.min;
     const locked = Boolean(cue.locked);
+    const rank = cue.priority ?? 0;
+    const step = delta => {
+      const label = (delta > 0 ? "Raise" : "Lower") + " priority for cue " + num(i);
+      return `<button type="button" data-priority="${i}" data-step="${delta}" title="${label}" aria-label="${label}" ${Math.abs(rank + delta) > 99 ? "disabled" : ""}>${delta > 0 ? "+" : "−"}</button>`;
+    };
     const title = past ? "Already played" : fixed ? "Fixed length" : (locked ? "Unlock " : "Protect ") + cue.name;
     return `<tr class="${past ? "past" : i===show.next ? "current" : ""}">
       <td><div class="cue"><span class="chip" style="background:${color(i)}">${num(i)}</span>
@@ -388,12 +563,13 @@ function render() {
         <div class="owner">${esc(cue.owner)}${!past && !fixed ? " · Min " + cue.min + "m" : ""}</div></div></div></td>
       <td>${clock(cue.time)}</td><td>${cue.cut ? `<s>${cue.length}</s> ` : ""}${cue.duration}m</td>
       <td>${cue.cut ? `<b class="cut">−${cue.cut}m</b>` : "—"}</td>
+      <td class="rank">${past || fixed ? "—" : `<div>${step(-1)}<span>P${rank}</span>${step(1)}</div>`}</td>
       <td><button class="plain protect" title="${esc(title)}" aria-label="${esc(title)}" data-lock="${i}" ${past || fixed ? "disabled" : `aria-pressed="${locked}"`}>${icon(past ? "check" : fixed || locked ? "lock" : "unlock")}</button></td>
     </tr>`;
   }).join("");
   const margin = show.stop - p.finish;
   const slack = margin + p.available - p.saved;
-  const rescue = !active.isPreview && !active.isSelected && p.late && Crew.bestRelease(show, p);
+  const rescue = p.late && Crew.bestRelease(show, p);
   const planPrefix = active.isSelected ? `Using "${esc(active.name)}". ` : active.isPreview ? `Previewing "${esc(active.name)}". ` : "";
   const message = p.late ? `Still ${p.late} min over. ` + (rescue ?
     (rescue.late ? `Unlocking cue ${num(rescue.index)} would still leave ${rescue.late} min over.` :
@@ -403,11 +579,31 @@ function render() {
     `${planPrefix}Cue ${num(show.next)} can start as late as <b>${clock(p.rows[show.next].time + slack)}</b> (${slack} min to spare).`;
   $("advice").className = p.late ? "alert" : "";
   $("advice").innerHTML = `<strong>${p.saved ? p.saved + " min recovered" : "No cuts made"}</strong><div>${message}</div>`;
+  if (rescue) {
+    const release = document.createElement("button");
+    release.id = "releaseCue";
+    release.type = "button";
+    release.textContent = `Unlock cue ${num(rescue.index)} · ` +
+      (rescue.late ? `Save ${rescue.saved} min` : `Restore ${clock(rescue.finish)}`);
+    release.onclick = () => {
+      liveChange("lock", () => { show.cues[rescue.index].locked = false; }, rescue);
+      $("undoChange").focus({preventScroll:true});
+    };
+    $("advice").append(release);
+  }
   save();
 }
 
-$("next").onchange = event => { show.next = Number(event.target.value); clearPlanSelection(); render(); };
-function setDelay(n) { show.delay = Math.max(0, Math.min(720, Math.round(n))); clearPlanSelection(); render(); }
+$("plans").addEventListener("click", e => {
+  const card = e.target.closest("[data-alt-card]");
+  hoverMute = card ? Number(card.dataset.altCard) : null;
+}, true);
+$("next").onchange = event => liveChange("next", () => { show.next = Number(event.target.value); });
+function setDelay(n) {
+  const value = Math.max(0, Math.min(720, Math.round(n)));
+  if (value === show.delay) return render();
+  liveChange("delay", () => { show.delay = value; });
+}
 $("delay").oninput = e => {
   const input = e.target;
   if (input.validity.valid) { const typed = input.value; setDelay(input.valueAsNumber); input.value = typed; }
@@ -435,13 +631,19 @@ $("presets").onclick = e => {
   if (value !== undefined) { setDelay(Number(value)); $("presets").querySelector(`[data-value="${value}"]`).focus({preventScroll:true}); }
 };
 $("rows").onclick = e => {
+  const step = e.target.closest("button[data-priority]");
+  if (step && !step.disabled) {
+    const index = Number(step.dataset.priority), delta = Number(step.dataset.step);
+    const cue = show.cues[index];
+    liveChange("priority", () => { cue.priority = (cue.priority ?? 0) + delta; }, { index });
+    const group = $("rows").rows[index].querySelector(".rank");
+    (group.querySelector(`[data-step="${delta}"]:enabled`) || group.querySelector(":enabled")).focus({preventScroll:true});
+    return;
+  }
   const btn = e.target.closest("button[data-lock]");
   if (!btn || btn.disabled) return;
   const idx = Number(btn.dataset.lock);
-  clearPlanSelection();
-  const cue = show.cues[idx];
-  cue.locked = !cue.locked;
-  render();
+  liveChange("lock", () => { show.cues[idx].locked = !show.cues[idx].locked; }, { index: idx });
   $("rows").querySelector(`[data-lock="${idx}"]`).focus({preventScroll:true});
 };
 // Loading a demo never discards the visitor's own show: it is kept in memory
@@ -453,6 +655,7 @@ function loadDemo(make, label) {
     try { localStorage.setItem(backupKey, JSON.stringify(backup)); } catch { /* Memory copy remains. */ }
   } else if (make === sample && !confirm("Replace the current show with the original demo?")) return;
   show = make();
+  forgetSent();
   clearPlanSelection();
   render();
 }
@@ -461,6 +664,7 @@ function restoreBackup() {
   show = backup;
   backup = null;
   try { localStorage.removeItem(backupKey); } catch { /* Storage is optional. */ }
+  forgetSent();
   clearPlanSelection();
   render();
   $("edit").focus({preventScroll:true});
@@ -483,6 +687,8 @@ function validShow(data) {
 try {
   const saved = JSON.parse(localStorage.getItem(storeKey));
   if (validShow(saved)) show = saved;
+  const crew = JSON.parse(localStorage.getItem(sentKey));
+  if (crew && typeof crew.id === "string" && Array.isArray(crew.rows)) sent = crew;
   const kept = JSON.parse(localStorage.getItem(backupKey));
   if (validShow(kept) && !kept.demo) backup = kept;
   // Re-derive the applied option by name so it always matches the saved show.
